@@ -9,6 +9,7 @@ Implementa:
 """
 
 import logging
+import os
 import re
 import uuid
 from decimal import Decimal, InvalidOperation
@@ -133,6 +134,12 @@ class MercadoPagoService:
         clean_base = base_url.rstrip('/')
         return_url = f"{clean_base}/pago/mercadopago/retorno/"
 
+        # En Modo Sandbox de Mercado Pago (vendedor test_user), enviar un correo real (ej. gmail/tecnm)
+        # provoca el error "Oh, no, algo anduvo mal." porque no se pueden mezclar cuentas reales y de prueba.
+        mp_payer_email = payer_email
+        if cls.is_sandbox() and not str(payer_email).lower().endswith('@testuser.com'):
+            mp_payer_email = os.getenv('MP_TEST_BUYER_EMAIL', 'test_user_9083838871288244097@testuser.com')
+
         payload = {
             "items": [
                 {
@@ -147,7 +154,7 @@ class MercadoPagoService:
             ],
             "payer": {
                 "name": payer_name,
-                "email": payer_email,
+                "email": mp_payer_email,
             },
             "back_urls": {
                 "success": f"{return_url}?expected=approved",
@@ -190,8 +197,11 @@ class MercadoPagoService:
             )
             if resp.status_code in (200, 201):
                 body = resp.json()
-                checkout_url = body.get('sandbox_init_point') if cls.is_sandbox() else body.get('init_point')
-                if not checkout_url:
+                # Con cuentas de prueba modernas (token APP_USR- de test_user), Mercado Pago exige usar init_point.
+                # Con tokens legacy TEST-, se utiliza sandbox_init_point.
+                if token.startswith('TEST-') and cls.is_sandbox():
+                    checkout_url = body.get('sandbox_init_point') or body.get('init_point')
+                else:
                     checkout_url = body.get('init_point') or body.get('sandbox_init_point')
                 logger.info(f"MP CHECKOUT PRO SUCCESS: Preferencia {body.get('id')} creada para {folio_referencia}.")
                 return {
