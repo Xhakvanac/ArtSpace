@@ -8,8 +8,10 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.utils import timezone
 import json
+import logging
 import uuid
 from decimal import Decimal
+from django.conf import settings
 from .forms import RegistroUsuarioForm, LoginUsuarioForm, SubirObraArteForm
 from .models import (
     TicketSoporte,
@@ -24,11 +26,15 @@ from .models import (
     FacturaFiscalCFDI,
     LiquidacionArtistaERP,
     PolizaAsientoContable,
-    ObraArte
+    ObraArte,
+    TransaccionPago
 )
 from .erp_services import ERPAccountingService
 from .crm_service import sincronizar_lead_hubspot
 from .scm_service import SCMIntegrationService
+from .payment_service import MercadoPagoService
+
+logger = logging.getLogger(__name__)
 
 # ==============================================================================
 # 🎨 CATÁLOGO MAESTRO DE OBRAS DE ARTE (ECOMMERCE & COMPONENTES UNIDAD 4)
@@ -439,6 +445,12 @@ def registro_usuario(request):
             # Sincronización en la nube con HubSpot CRM
             sincronizar_lead_hubspot(email=email, nombre=username, interes=f"Registro: {rol}")
 
+            # Sincronización en la nube con Zoho Inventory SCM (Contactos de cadena de suministro)
+            try:
+                SCMIntegrationService.sincronizar_contacto_con_zoho(nombre=username, email=email)
+            except Exception as exc_zoho:
+                logger.warning(f"Error sincronizando nuevo usuario en Zoho SCM: {exc_zoho}")
+
             # Registro de auditoría en la bitácora CRM
             InteraccionCRM.objects.create(
                 usuario=user,
@@ -568,6 +580,22 @@ def perfil_usuario(request):
             perfil.notificaciones_activas = request.POST.get('notificaciones_activas') == 'on'
             perfil.coleccion_privada = request.POST.get('coleccion_privada') == 'on'
             perfil.save()
+
+            # Sincronización en tiempo real del perfil con HubSpot CRM y Zoho SCM
+            try:
+                nombre_display = f"{request.user.first_name} {request.user.last_name}".strip() or request.user.username
+                sincronizar_lead_hubspot(
+                    email=request.user.email,
+                    nombre=nombre_display,
+                    interes=f"Perfil Actualizado: {perfil.categoria_favorita} (Tier: {perfil.get_nivel_tier_display()})"
+                )
+                SCMIntegrationService.sincronizar_contacto_con_zoho(
+                    nombre=nombre_display,
+                    email=request.user.email,
+                    telefono=perfil.telefono
+                )
+            except Exception as exc_crm:
+                logger.warning(f"Error sincronizando perfil en HubSpot o Zoho: {exc_crm}")
 
             messages.success(request, "✅ Configuración de perfil y preferencias básicas actualizadas exitosamente.")
             return redirect('perfil')
@@ -853,114 +881,449 @@ def api_tax_calculate(request):
         return JsonResponse({'error': str(e)}, status=500)
 
 
+def _ejecutar_orquestacion_post_pago(datos_validados, transaccion=None, folio_override=None):
+    """
+    Orquesta el pipeline completo posterior a un cobro APROBADO:
+    1. Crea OrdenEnvioSCM + DetalleEnvioItem
+    2. Sincroniza con Zoho Inventory SCM
+    3. Emite Factura CFDI 4.0 + Split 70/30 + Póliza Contable + Odoo ERP
+    4. Acredita Puntos Art Club y sincroniza con HubSpot CRM
+    Es idempotente: si la transacción ya tiene orden vinculada, retorna los datos existentes.
+    """
+    if transaccion and transaccion.orden:
+        orden = transaccion.orden
+        factura_cfdi = FacturaFiscalCFDI.objects.filter(orden=orden).first()
+        liquidacion_artista = LiquidacionArtistaERP.objects.filter(orden=orden).first()
+        poliza = PolizaAsientoContable.objects.filter(orden=orden).first()
+        return {
+            'orden': orden,
+            'factura_cfdi': factura_cfdi,
+            'liquidacion_artista': liquidacion_artista,
+            'poliza': poliza,
+            'odoo_result': {'odoo_id': getattr(poliza, 'odoo_move_id', None)},
+            'puntos_ganados': 0,
+            'tier_actual': orden.perfil_crm.get_nivel_tier_display() if orden.perfil_crm else 'EXPLORER',
+        }
+
+    cliente_nombre = datos_validados['cliente_nombre']
+    cliente_email = datos_validados['email']
+    direccion = datos_validados['direccion']
+    total_pago = Decimal(str(datos_validados['monto']))
+    obra_titulo = datos_validados['obra_titulo']
+    obra_tipo = datos_validados['obra_tipo']
+    rfc_fiscal = datos_validados['rfc']
+    razon_social = datos_validados['razon_social']
+    cp_fiscal = datos_validados['cp']
+
+    folio_pedido = folio_override or (transaccion.folio_referencia if transaccion else f"ART-{timezone.now().strftime('%Y%m')}-{uuid.uuid4().hex[:6].upper()}")
+    guia_awb = f"DHL-AWB-{uuid.uuid4().hex[:10].upper()}"
+
+    user_obj = User.objects.filter(email=cliente_email).first()
+    if not user_obj and transaccion and transaccion.usuario:
+        user_obj = transaccion.usuario
+    perfil_crm = None
+    if user_obj:
+        perfil_crm, _ = PerfilCliente.objects.get_or_create(usuario=user_obj)
+
+    orden = OrdenEnvioSCM.objects.create(
+        codigo_pedido=folio_pedido,
+        cliente_nombre=cliente_nombre,
+        cliente_email=cliente_email,
+        direccion_destino=direccion,
+        monto_total_venta=total_pago,
+        transportista='DHL_EXPRESS',
+        numero_guia_awb=guia_awb,
+        url_tracking=f"https://track.dhl.com/?awb={guia_awb}",
+        estado_logistico='PREPARACION_CURATORIAL',
+        perfil_crm=perfil_crm
+    )
+
+    if transaccion:
+        transaccion.orden = orden
+        transaccion.save(update_fields=['orden', 'fecha_actualizacion'])
+
+    obra_match = ObraArte.objects.filter(titulo__iexact=obra_titulo).first()
+    if not obra_match:
+        obra_match = ObraArte.objects.filter(titulo__icontains=obra_titulo).first()
+
+    artista_nombre = obra_match.artista if obra_match else "Elena Rostova"
+    artista_proveedor = None
+    if obra_match and obra_match.artista_usuario:
+        artista_proveedor, _ = ProveedorArte.objects.get_or_create(
+            email=obra_match.artista_usuario.email,
+            defaults={
+                'nombre_empresa': f"Estudio de {obra_match.artista}",
+                'tipo': 'ARTISTA_INDEPENDIENTE',
+                'contacto_nombre': obra_match.artista,
+                'telefono': '+522461234567',
+                'tiempo_entrega_dias': 3
+            }
+        )
+
+    DetalleEnvioItem.objects.create(
+        orden=orden,
+        titulo_obra=obra_titulo,
+        artista_nombre=artista_nombre,
+        tipo_pieza=obra_tipo,
+        cantidad=1,
+        precio_unitario=total_pago,
+        folio_certificado=f"COA-ARTSPACE-{uuid.uuid4().hex[:8].upper()}"
+    )
+
+    # 1.1 Sincronizar Orden con la Cadena de Suministro SCM (Zoho Inventory)
+    scm_service = SCMIntegrationService(platform="ZOHO_INVENTORY")
+    scm_service.sincronizar_orden_con_scm(orden)
+
+    # 2. Orquestar Servicios ERP: CFDI 4.0, Split 70/30 y Póliza de Ingreso
+    factura_cfdi = ERPAccountingService.generar_factura_cfdi(
+        orden=orden,
+        rfc=rfc_fiscal,
+        razon_social=razon_social,
+        cp_fiscal=cp_fiscal
+    )
+    liquidacion_artista = ERPAccountingService.procesar_split_artista(orden=orden, artista_proveedor=artista_proveedor)
+
+    if obra_match and obra_match.es_original_unica:
+        obra_match.vendida = True
+        obra_match.save()
+
+    poliza = ERPAccountingService.generar_asiento_ingreso_venta(orden=orden)
+    odoo_result = ERPAccountingService.sincronizar_con_odoo(orden=orden, factura=factura_cfdi)
+
+    # 3. Acreditar Puntos de Fidelización en CRM Art Club
+    puntos_ganados = 0
+    tier_actual = "EXPLORER"
+    if perfil_crm:
+        puntos_ganados = perfil_crm.acreditar_puntos(
+            monto_gasto=total_pago,
+            concepto=f"Adquisición de obra '{obra_titulo}' (Orden #{folio_pedido})"
+        )
+        tier_actual = perfil_crm.get_nivel_tier_display()
+
+    # 3.1 Sincronización en tiempo real de la compra con HubSpot CRM
+    try:
+        sincronizar_lead_hubspot(
+            email=cliente_email,
+            nombre=cliente_nombre,
+            interes=f"Compra confirmada: {obra_titulo} (${total_pago:.2f} MXN) - Pedido {folio_pedido} (Tier: {tier_actual})"
+        )
+    except Exception as exc_hub:
+        logger.warning(f"Error sincronizando compra en HubSpot: {exc_hub}")
+
+    return {
+        'orden': orden,
+        'factura_cfdi': factura_cfdi,
+        'liquidacion_artista': liquidacion_artista,
+        'poliza': poliza,
+        'odoo_result': odoo_result,
+        'puntos_ganados': puntos_ganados,
+        'tier_actual': tier_actual,
+    }
+
+
+@csrf_exempt
+@require_POST
+def api_mp_create_preference(request):
+    """
+    POST /api/v1/payments/mp/create-preference/
+    Crea una preferencia oficial de Checkout Pro en Mercado Pago (Entorno Sandbox)
+    y guarda la transacción inicial en estado PENDING antes de redirigir al usuario.
+    """
+    try:
+        data = json.loads(request.body.decode('utf-8'))
+    except json.JSONDecodeError:
+        return JsonResponse({'error': 'Payload JSON inválido.'}, status=400)
+
+    es_valido, valid = MercadoPagoService.validar_datos_checkout(data)
+    if not es_valido:
+        return JsonResponse({'status': 'VALIDATION_ERROR', 'error': valid}, status=400)
+
+    folio_referencia = f"ART-{timezone.now().strftime('%Y%m')}-{uuid.uuid4().hex[:6].upper()}"
+    base_url = f"{request.scheme}://{request.get_host()}"
+    if request.META.get('HTTP_X_FORWARDED_PROTO') == 'https' or getattr(settings, 'IS_RENDER', False):
+        base_url = f"https://{request.get_host()}"
+
+    pref_result = MercadoPagoService.crear_preferencia_checkout_pro(
+        folio_referencia=folio_referencia,
+        titulo_obra=valid['obra_titulo'],
+        monto_mxn=valid['monto'],
+        payer_email=valid['email'],
+        payer_name=valid['cliente_nombre'],
+        base_url=base_url
+    )
+
+    if not pref_result.get('ok'):
+        return JsonResponse({
+            'status': 'GATEWAY_ERROR',
+            'error': pref_result.get('error', 'No se pudo iniciar la sesión de pago con Mercado Pago.')
+        }, status=502)
+
+    datos_guardados = {
+        'cliente_nombre': valid['cliente_nombre'],
+        'email': valid['email'],
+        'direccion': valid['direccion'],
+        'monto': str(valid['monto']),
+        'obra_titulo': valid['obra_titulo'],
+        'obra_tipo': valid['obra_tipo'],
+        'rfc': valid['rfc'],
+        'razon_social': valid['razon_social'],
+        'cp': valid['cp'],
+    }
+
+    transaccion = TransaccionPago.objects.create(
+        folio_referencia=folio_referencia,
+        usuario=request.user if request.user.is_authenticated else User.objects.filter(email=valid['email']).first(),
+        pasarela='MERCADO_PAGO',
+        entorno=pref_result.get('entorno', 'SANDBOX_LIVE'),
+        metodo_pago='checkout_pro',
+        preference_id=pref_result.get('preference_id'),
+        estado='PENDING',
+        detalle_estado='pending_waiting_payment',
+        mensaje_usuario='Preferencia generada. Redirigiendo a Mercado Pago Sandbox.',
+        monto=valid['monto'],
+        moneda='MXN',
+        datos_checkout_json=datos_guardados
+    )
+
+    return JsonResponse({
+        'status': 'PREFERENCE_CREATED',
+        'folio_referencia': transaccion.folio_referencia,
+        'preference_id': transaccion.preference_id,
+        'checkout_url': pref_result.get('checkout_url'),
+        'live_sandbox': pref_result.get('live', False),
+        'entorno': transaccion.entorno,
+    }, status=201)
+
+
+def mp_sandbox_checkout_local(request, folio_referencia):
+    """
+    GET /pago/mercadopago/sandbox-checkout/<folio_referencia>/
+    Pantalla interactiva de Mercado Pago Sandbox de respaldo cuando aún no se configura
+    MP_ACCESS_TOKEN real en el entorno, permitiendo demostrar pago aprobado, rechazado y pendiente.
+    """
+    transaccion = TransaccionPago.objects.filter(folio_referencia=folio_referencia).first()
+    if not transaccion:
+        messages.error(request, "No se encontró la sesión de pago solicitada.")
+        return redirect('galeria')
+
+    return render(request, 'mp_sandbox_checkout.html', {
+        'transaccion': transaccion,
+        'datos': transaccion.datos_checkout_json or {},
+    })
+
+
+def mp_retorno_pago(request):
+    """
+    GET /pago/mercadopago/retorno/
+    Endpoint de retorno desde Mercado Pago Checkout Pro (success / failure / pending).
+    Verifica el pago server-side contra la API de Mercado Pago cuando es Sandbox Live,
+    ejecuta la orquestación ERP/SCM/CRM si fue APROBADO o bloquea la emisión si fue RECHAZADO.
+    """
+    external_reference = request.GET.get('external_reference') or request.GET.get('folio')
+    payment_id = request.GET.get('payment_id') or request.GET.get('collection_id')
+    status_param = (request.GET.get('status') or request.GET.get('collection_status') or request.GET.get('expected') or 'rejected').lower()
+    detail_param = request.GET.get('status_detail', '')
+
+    transaccion = TransaccionPago.objects.filter(folio_referencia=external_reference).first() if external_reference else None
+    if not transaccion:
+        messages.error(request, "No fue posible localizar la transacción de pago solicitada.")
+        return redirect('galeria')
+
+    # Verificación server-side contra Mercado Pago API si está configurado en vivo
+    mp_status = status_param
+    mp_detail = detail_param
+    if payment_id and str(payment_id).isdigit() and MercadoPagoService.is_live_configured():
+        mp_payment = MercadoPagoService.consultar_pago_por_id(payment_id)
+        if mp_payment:
+            mp_status = (mp_payment.get('status') or mp_status).lower()
+            mp_detail = mp_payment.get('status_detail') or mp_detail
+
+    orquestacion = None
+    if mp_status == 'approved':
+        transaccion.estado = 'APPROVED'
+        transaccion.payment_id_externo = str(payment_id or f"MP-SBX-{uuid.uuid4().hex[:10].upper()}")
+        transaccion.detalle_estado = mp_detail or 'accredited'
+        transaccion.mensaje_usuario = MercadoPagoService.traducir_detalle_estado(transaccion.detalle_estado)
+        transaccion.save()
+
+        orquestacion = _ejecutar_orquestacion_post_pago(
+            datos_validados=transaccion.datos_checkout_json,
+            transaccion=transaccion,
+            folio_override=transaccion.folio_referencia
+        )
+    elif mp_status in ('in_process', 'pending'):
+        transaccion.estado = 'IN_PROCESS'
+        transaccion.payment_id_externo = str(payment_id or f"MP-PEND-{uuid.uuid4().hex[:10].upper()}")
+        transaccion.detalle_estado = mp_detail or 'pending_contingency'
+        transaccion.mensaje_usuario = MercadoPagoService.traducir_detalle_estado(transaccion.detalle_estado)
+        transaccion.save()
+    else:
+        transaccion.estado = 'REJECTED'
+        transaccion.payment_id_externo = str(payment_id or f"MP-REJ-{uuid.uuid4().hex[:10].upper()}")
+        transaccion.detalle_estado = mp_detail or 'cc_rejected_other_reason'
+        transaccion.mensaje_usuario = MercadoPagoService.traducir_detalle_estado(transaccion.detalle_estado)
+        transaccion.save()
+
+    return render(request, 'pago_resultado.html', {
+        'transaccion': transaccion,
+        'datos': transaccion.datos_checkout_json or {},
+        'orquestacion': orquestacion,
+        'orden': transaccion.orden,
+        'factura': orquestacion['factura_cfdi'] if orquestacion else None,
+        'liquidacion': orquestacion['liquidacion_artista'] if orquestacion else None,
+        'poliza': orquestacion['poliza'] if orquestacion else None,
+    })
+
+
+@csrf_exempt
+@require_POST
+def api_mp_webhook(request):
+    """
+    POST /api/v1/payments/mp/webhook/
+    Receptor de notificaciones asíncronas (Webhooks / IPN) de Mercado Pago.
+    """
+    try:
+        payload = json.loads(request.body.decode('utf-8')) if request.body else {}
+    except json.JSONDecodeError:
+        payload = {}
+
+    payment_id = (payload.get('data') or {}).get('id') or request.GET.get('data.id') or request.GET.get('id')
+    if payment_id and MercadoPagoService.is_live_configured():
+        mp_payment = MercadoPagoService.consultar_pago_por_id(payment_id)
+        if mp_payment:
+            ext_ref = mp_payment.get('external_reference')
+            transaccion = TransaccionPago.objects.filter(folio_referencia=ext_ref).first() if ext_ref else None
+            if transaccion:
+                mp_status = (mp_payment.get('status') or '').lower()
+                mp_detail = mp_payment.get('status_detail') or ''
+                transaccion.payment_id_externo = str(payment_id)
+                transaccion.detalle_estado = mp_detail
+                transaccion.mensaje_usuario = MercadoPagoService.traducir_detalle_estado(mp_detail)
+                if mp_status == 'approved':
+                    transaccion.estado = 'APPROVED'
+                    transaccion.save()
+                    _ejecutar_orquestacion_post_pago(
+                        datos_validados=transaccion.datos_checkout_json,
+                        transaccion=transaccion,
+                        folio_override=transaccion.folio_referencia
+                    )
+                elif mp_status in ('rejected', 'cancelled'):
+                    transaccion.estado = 'REJECTED'
+                    transaccion.save()
+                elif mp_status in ('in_process', 'pending'):
+                    transaccion.estado = 'IN_PROCESS'
+                    transaccion.save()
+
+    return JsonResponse({'received': True}, status=200)
+
+
 @csrf_exempt
 @require_POST
 def api_checkout_process(request):
     """
     POST /api/v1/checkout/process/
-    Orquestador Transaccional Integral End-to-End.
-    Ejecuta el pipeline: Pago -> SCM Envío -> ERP CFDI 4.0 -> Split 70/30 -> CRM Art Club.
+    Orquestador Transaccional Integral End-to-End con Validación de Pasarela Mercado Pago Sandbox.
+    Evalúa aprobación/rechazo del cobro antes de emitir la orden SCM, CFDI 4.0, Split 70/30 y CRM.
     """
     try:
         data = json.loads(request.body.decode('utf-8'))
-        cliente_nombre = data.get('cliente_nombre', 'Coleccionista Anónimo')
-        cliente_email = data.get('cliente_email', 'cliente@artspace.mx')
-        direccion = data.get('direccion', 'Calzada de los Pintores #45, Tlaxcala Centro')
-        total_pago = Decimal(str(data.get('total_pago', 43434.00)))
-        obra_titulo = data.get('obra_titulo', 'Ecos del Vacío')
-        obra_tipo = data.get('obra_tipo', 'ORIGINAL_UNICA')
-        rfc_fiscal = data.get('rfc', 'XAXX010101000')
-        razon_social = data.get('razon_social', 'PÚBLICO EN GENERAL')
-        cp_fiscal = data.get('codigo_postal_fiscal', '90000')
+        es_valido, valid = MercadoPagoService.validar_datos_checkout(data)
+        if not es_valido:
+            return JsonResponse({
+                'status': 'VALIDATION_ERROR',
+                'error': valid
+            }, status=400)
 
-        # 1. Generar Folio y Crear Orden SCM
+        metodo_pago = str(data.get('metodo_pago', 'tarjeta_mp')).strip()
         folio_pedido = f"ART-{timezone.now().strftime('%Y%m')}-{uuid.uuid4().hex[:6].upper()}"
-        guia_awb = f"DHL-AWB-{uuid.uuid4().hex[:10].upper()}"
 
-        user_obj = User.objects.filter(email=cliente_email).first()
-        perfil_crm = None
-        if user_obj:
-            perfil_crm, _ = PerfilCliente.objects.get_or_create(usuario=user_obj)
+        # Evaluación de la Pasarela de Pago (Mercado Pago Sandbox) si viene con datos de tarjeta
+        card_number = data.get('card_number')
+        cardholder_name = data.get('cardholder_name')
+        card_cvv = data.get('card_cvv')
+        card_exp = data.get('card_exp')
 
-        orden = OrdenEnvioSCM.objects.create(
-            codigo_pedido=folio_pedido,
-            cliente_nombre=cliente_nombre,
-            cliente_email=cliente_email,
-            direccion_destino=direccion,
-            monto_total_venta=total_pago,
-            transportista='DHL_EXPRESS',
-            numero_guia_awb=guia_awb,
-            url_tracking=f"https://track.dhl.com/?awb={guia_awb}",
-            estado_logistico='PREPARACION_CURATORIAL',
-            perfil_crm=perfil_crm
-        )
-
-        # Identificar obra y artista en el catálogo
-        obra_match = ObraArte.objects.filter(titulo__iexact=obra_titulo).first()
-        if not obra_match:
-            obra_match = ObraArte.objects.filter(titulo__icontains=obra_titulo).first()
-
-        artista_nombre = obra_match.artista if obra_match else "Elena Rostova"
-        artista_proveedor = None
-        if obra_match and obra_match.artista_usuario:
-            artista_proveedor, _ = ProveedorArte.objects.get_or_create(
-                email=obra_match.artista_usuario.email,
-                defaults={
-                    'nombre_empresa': f"Estudio de {obra_match.artista}",
-                    'tipo': 'ARTISTA_INDEPENDIENTE',
-                    'contacto_nombre': obra_match.artista,
-                    'telefono': '+522461234567',
-                    'tiempo_entrega_dias': 3
-                }
+        eval_pago = {
+            'estado': 'APPROVED',
+            'status_detail': 'accredited',
+            'http_status': 200,
+            'mensaje': '¡Pago aprobado y acreditado exitosamente!',
+        }
+        if card_number is not None or cardholder_name is not None:
+            eval_pago = MercadoPagoService.evaluar_tarjeta_sandbox(
+                card_number=card_number,
+                cardholder_name=cardholder_name,
+                cvv=card_cvv or '123',
+                exp_date=card_exp or '11/28'
             )
 
-        DetalleEnvioItem.objects.create(
-            orden=orden,
-            titulo_obra=obra_titulo,
-            artista_nombre=artista_nombre,
-            tipo_pieza=obra_tipo,
-            cantidad=1,
-            precio_unitario=total_pago,
-            folio_certificado=f"COA-ARTSPACE-{uuid.uuid4().hex[:8].upper()}"
+        payment_id_ext = f"MP-SBX-{uuid.uuid4().hex[:10].upper()}"
+        transaccion = TransaccionPago.objects.create(
+            folio_referencia=folio_pedido,
+            usuario=request.user if request.user.is_authenticated else User.objects.filter(email=valid['email']).first(),
+            pasarela='MERCADO_PAGO',
+            entorno='SANDBOX_LIVE' if MercadoPagoService.is_live_configured() else 'SANDBOX_SIMULADO',
+            metodo_pago=metodo_pago,
+            payment_id_externo=payment_id_ext,
+            estado=eval_pago['estado'],
+            detalle_estado=eval_pago['status_detail'],
+            mensaje_usuario=eval_pago['mensaje'],
+            monto=valid['monto'],
+            moneda='MXN',
+            datos_checkout_json={
+                'cliente_nombre': valid['cliente_nombre'],
+                'email': valid['email'],
+                'direccion': valid['direccion'],
+                'monto': str(valid['monto']),
+                'obra_titulo': valid['obra_titulo'],
+                'obra_tipo': valid['obra_tipo'],
+                'rfc': valid['rfc'],
+                'razon_social': valid['razon_social'],
+                'cp': valid['cp'],
+            }
         )
 
-        # 1.1 Sincronizar Orden con la Cadena de Suministro SCM (Zoho Inventory / Odoo)
-        scm_service = SCMIntegrationService(platform="ZOHO_INVENTORY")
-        scm_result = scm_service.sincronizar_orden_con_scm(orden)
+        # Si el pago fue RECHAZADO por la pasarela, bloquear emisión de orden/factura y devolver HTTP 402
+        if eval_pago['estado'] == 'REJECTED':
+            return JsonResponse({
+                'status': 'PAYMENT_REJECTED',
+                'codigo_pedido': folio_pedido,
+                'payment_id': payment_id_ext,
+                'pasarela': 'Mercado Pago Sandbox',
+                'status_detail': eval_pago['status_detail'],
+                'error': eval_pago['mensaje'],
+            }, status=402)
 
-        # 2. Orquestar Servicios ERP: CFDI 4.0, Split 70/30 y Póliza de Ingreso
-        factura_cfdi = ERPAccountingService.generar_factura_cfdi(
-            orden=orden,
-            rfc=rfc_fiscal,
-            razon_social=razon_social,
-            cp_fiscal=cp_fiscal
+        # Si el pago quedó PENDIENTE (CONT), no emitir factura aún y notificar estado 202
+        if eval_pago['estado'] == 'IN_PROCESS':
+            return JsonResponse({
+                'status': 'PAYMENT_PENDING',
+                'codigo_pedido': folio_pedido,
+                'payment_id': payment_id_ext,
+                'pasarela': 'Mercado Pago Sandbox',
+                'status_detail': eval_pago['status_detail'],
+                'mensaje': eval_pago['mensaje'],
+            }, status=202)
+
+        # Pago APROBADO: ejecutar orquestación completa SCM + ERP + CRM
+        res = _ejecutar_orquestacion_post_pago(
+            datos_validados=valid,
+            transaccion=transaccion,
+            folio_override=folio_pedido
         )
-
-        liquidacion_artista = ERPAccountingService.procesar_split_artista(orden=orden, artista_proveedor=artista_proveedor)
-
-        # Descontar stock y marcar como vendida si es obra original única en el catálogo
-        if obra_match:
-            if obra_match.es_original_unica:
-                obra_match.vendida = True
-                obra_match.save()
-
-        poliza = ERPAccountingService.generar_asiento_ingreso_venta(orden=orden)
-        odoo_result = ERPAccountingService.sincronizar_con_odoo(orden=orden, factura=factura_cfdi)
-
-        # 3. Acreditar Puntos de Fidelización en CRM Art Club
-        puntos_ganados = 0
-        tier_actual = "EXPLORER"
-        if perfil_crm:
-            puntos_ganados = perfil_crm.acreditar_puntos(
-                monto_gasto=total_pago,
-                concepto=f"Adquisición de obra '{obra_titulo}' (Orden #{folio_pedido})"
-            )
-            tier_actual = perfil_crm.get_nivel_tier_display()
+        orden = res['orden']
+        factura_cfdi = res['factura_cfdi']
+        liquidacion_artista = res['liquidacion_artista']
+        poliza = res['poliza']
+        odoo_result = res['odoo_result']
 
         return JsonResponse({
             'status': 'TRANSACTION_CONFIRMED',
-            'codigo_pedido': folio_pedido,
-            'guia_awb': guia_awb,
+            'codigo_pedido': orden.codigo_pedido,
+            'payment_id': payment_id_ext,
+            'pasarela': 'Mercado Pago Sandbox',
+            'status_detail': eval_pago['status_detail'],
+            'guia_awb': orden.numero_guia_awb,
             'id_externo_scm': orden.id_externo_zoho,
             'id_externo_odoo_erp': odoo_result.get('odoo_id'),
             'logistica_estado': orden.get_estado_logistico_display(),
@@ -982,15 +1345,26 @@ def api_checkout_process(request):
                 'cuadrada': poliza.cuadrada
             },
             'fidelizacion_art_club': {
-                'puntos_acreditados': puntos_ganados,
-                'tier_nivel': tier_actual
+                'puntos_acreditados': res['puntos_ganados'],
+                'tier_nivel': res['tier_actual']
             }
         }, status=201)
 
     except json.JSONDecodeError:
         return JsonResponse({'error': 'JSON inválido'}, status=400)
     except Exception as e:
+        logger.exception("Error en api_checkout_process")
         return JsonResponse({'error': str(e)}, status=500)
+
+
+def aviso_privacidad(request):
+    """Aviso de Privacidad Integral (LFPDPPP) de ARTSPACE."""
+    return render(request, 'aviso_privacidad.html')
+
+
+def terminos_condiciones(request):
+    """Términos y Condiciones de Uso, Pagos, Envíos y Devoluciones de ARTSPACE."""
+    return render(request, 'terminos_condiciones.html')
 
 
 @csrf_exempt

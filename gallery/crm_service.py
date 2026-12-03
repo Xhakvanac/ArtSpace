@@ -44,6 +44,31 @@ def sincronizar_lead_hubspot(email, nombre="Coleccionista Prospecto", interes="G
         if response.status_code in [200, 201]:
             logger.info(f"CRM SUCCESS: Lead {email} sincronizado exitosamente con HubSpot.")
             return {'status': 'sincronizado', 'codigo': response.status_code}
+        elif response.status_code == 409:
+            # Contacto ya existe en HubSpot: recuperar ID y actualizar propiedades
+            data_err = response.json()
+            # El mensaje suele ser: 'Contact already exists. Existing ID: 12345'
+            existing_id = None
+            msg = data_err.get('message', '')
+            import re
+            m = re.search(r'Existing ID:\s*(\d+)', msg)
+            if m:
+                existing_id = m.group(1)
+            
+            if existing_id:
+                patch_url = f"{HUBSPOT_CONTACTS_API}/{existing_id}"
+                patch_payload = {
+                    "properties": {
+                        "firstname": nombre,
+                        "company": f"ARTSPACE - Interés: {interes}"
+                    }
+                }
+                r_patch = requests.patch(patch_url, json=patch_payload, headers=headers, timeout=5)
+                if r_patch.status_code in [200, 201]:
+                    logger.info(f"CRM SUCCESS: Contacto existente {email} (ID: {existing_id}) actualizado en HubSpot.")
+                    return {'status': 'actualizado', 'codigo': r_patch.status_code, 'id': existing_id}
+            
+            return {'status': 'existente', 'codigo': 409, 'detalle': response.text}
         else:
             logger.error(f"CRM API ERROR ({response.status_code}): {response.text}")
             return {'status': 'error', 'codigo': response.status_code, 'detalle': response.text}

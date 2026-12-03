@@ -41,6 +41,8 @@ venv.bak/
 *.log
 local_settings.py
 db.sqlite3-journal
+staticfiles/
+scratch/
 
 # IDEs
 .vscode/

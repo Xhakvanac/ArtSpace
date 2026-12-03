@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+
+{% block title %}Aviso de Privacidad Integral | ARTSPACE{% endblock %}
+
+{% block content %}
+<section style="max-width: 920px; margin: 45px auto 80px; padding: 0 5%;">
+  <div style="background: #151921; border: 1px solid rgba(255,255,255,0.08); border-radius: 20px; padding: 40px; box-shadow: 0 20px 50px rgba(0,0,0,0.45); color: #cbd5e1; line-height: 1.8;">
+    <span style="color: var(--accent-cyan); font-weight: 700; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 2px;">
+      Cumplimiento LFPDPPP · Protección de Datos Personales
+    </span>
+    <h1 style="font-family: var(--font-heading); font-size: 2.3rem; color: #fff; margin: 10px 0 8px;">
+      Aviso de Privacidad Integral
+    </h1>
+    <p style="font-size: 0.85rem; color: #94a3b8; margin-bottom: 28px;">
+      Última actualización: Diciembre de 2026 · <strong>ARTSPACE Galería Digital</strong> (Proyecto Académico — Instituto Tecnológico de Apizaco, TecNM).
+    </p>
+
+    <h2 style="color: #fff; font-size: 1.2rem; margin-top: 24px;">1. Identidad y Domicilio del Responsable</h2>
+    <p>
+      <strong>ARTSPACE</strong>, operado con fines de comercio electrónico de arte contemporáneo y prototipo académico del Departamento de Sistemas y Computación del <strong>Instituto Tecnológico de Apizaco (TecNM)</strong>, ubicado en Av. Instituto Tecnológico s/n, Apizaco, Tlaxcala, México, es responsable del tratamiento, uso y protección de sus datos personales en estricto apego a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares (LFPDPPP).
+    </p>
+
+    <h2 style="color: #fff; font-size: 1.2rem; margin-top: 24px;">2. Datos Personales que Recabamos</h2>
+    <ul style="padding-left: 20px;">
+      <li><strong>Datos de Identificación y Contacto:</strong> Nombre completo, nombre de usuario, correo electrónico y teléfono.</li>
+      <li><strong>Datos Logísticos (SCM):</strong> Dirección de envío, código postal, ciudad y referencias para entrega mediante courier asegurado (DHL Express).</li>
+      <li><strong>Datos Fiscales (ERP):</strong> Registro Federal de Contribuyentes (RFC), Razón Social, Código Postal fiscal y Uso de CFDI para el timbrado electrónico CFDI 4.0 ante el SAT.</li>
+      <li><strong>Datos Patrimoniales y de Pago:</strong> ARTSPACE <strong>NO almacena ni procesa directamente números completos de tarjetas bancarias ni códigos CVV</strong>. Toda transacción de pago se tokeniza y procesa exclusivamente a través de la infraestructura certificada PCI-DSS de <strong>Mercado Pago</strong> sobre conexiones cifradas HTTPS (SSL/TLS).</li>
+    </ul>
+
+    <h2 style="color: #fff; font-size: 1.2rem; margin-top: 24px;">3. Finalidades del Tratamiento</h2>
+    <ul style="padding-left: 20px;">
+      <li>Gestionar la autenticación segura de coleccionistas, artistas y administradores (RBAC).</li>
+      <li>Procesar pagos en línea, emitir Certificados de Autenticidad (COA) y generar facturación electrónica CFDI 4.0.</li>
+      <li>Coordinar el embalaje especializado, el inventario (Zoho Inventory SCM) y el rastreo logístico.</li>
+      <li>Administrar el programa de fidelización Art Club y soporte al cliente (HubSpot CRM).</li>
+    </ul>
+
+    <h2 style="color: #fff; font-size: 1.2rem; margin-top: 24px;">4. Medidas de Seguridad Técnicas y Administrativas</h2>
+    <p>
+      Implementamos cifrado de transporte <strong>HTTPS (SSL/TLS)</strong> con cabeceras HSTS, resguardo de contraseñas mediante algoritmo criptográfico <strong>PBKDF2-SHA256</strong>, cookies de sesión seguras con banderas <code>HttpOnly</code>, <code>Secure</code> y <code>SameSite=Lax</code>, protección contra falsificación de peticiones (CSRF) y resguardo de llaves de API mediante variables de entorno aisladas en el servidor.
+    </p>
+
+    <h2 style="color: #fff; font-size: 1.2rem; margin-top: 24px;">5. Derechos ARCO (Acceso, Rectificación, Cancelación y Oposición)</h2>
+    <p>
+      Usted puede ejercer en todo momento sus derechos ARCO, actualizar sus preferencias desde su <a href="{% url 'perfil' %}" style="color: var(--accent-cyan);">Panel de Perfil</a> o enviando una solicitud formal a través de nuestro <a href="{% url 'contacto' %}" style="color: var(--accent-cyan);">Centro de Soporte</a> o al correo <strong>r.almendra@apizaco.tecnm.mx</strong>.
+    </p>
+  </div>
+</section>
+{% endblock %}

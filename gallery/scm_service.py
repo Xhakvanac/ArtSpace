@@ -17,6 +17,108 @@ class SCMIntegrationService:
         self.platform = platform
         self.api_version = "v1"
 
+    @classmethod
+    def sincronizar_contacto_con_zoho(cls, nombre, email, telefono=''):
+        """
+        Garantiza que el contacto exista y esté actualizado en Zoho Inventory.
+        Busca por email y por nombre, y resuelve colisiones de nombres duplicados (código 3062).
+        """
+        from django.conf import settings
+        import requests
+        import logging
+        logger = logging.getLogger(__name__)
+
+        zoho_key = getattr(settings, 'ZOHO_INVENTORY_API_KEY', None)
+        zoho_org = getattr(settings, 'ZOHO_INVENTORY_ORG_ID', None)
+        if not (zoho_key and zoho_org and str(zoho_key).strip()):
+            return None
+
+        headers = {
+            "Authorization": f"Zoho-oauthtoken {zoho_key.strip()}",
+            "Content-Type": "application/json"
+        }
+        customer_id = None
+        nombre_clean = (nombre or "Coleccionista ARTSPACE").strip()
+        email_clean = (email or "").strip()
+
+        try:
+            # 1. Buscar por email
+            if email_clean:
+                r_email = requests.get(
+                    f"https://www.zohoapis.com/inventory/v1/contacts?organization_id={zoho_org.strip()}&email={email_clean}",
+                    headers=headers,
+                    timeout=15
+                )
+                if r_email.status_code == 200 and r_email.json().get('contacts'):
+                    customer_id = r_email.json()['contacts'][0]['contact_id']
+
+            # 2. Si no se encontró por email, buscar por nombre
+            if not customer_id and nombre_clean:
+                r_name = requests.get(
+                    f"https://www.zohoapis.com/inventory/v1/contacts?organization_id={zoho_org.strip()}&search_text={nombre_clean[:30]}",
+                    headers=headers,
+                    timeout=15
+                )
+                if r_name.status_code == 200 and r_name.json().get('contacts'):
+                    customer_id = r_name.json()['contacts'][0]['contact_id']
+
+            # 3. Si existe, actualizar datos para garantizar concordancia
+            if customer_id:
+                try:
+                    payload_update = {"contact_name": nombre_clean}
+                    if email_clean:
+                        payload_update["email"] = email_clean
+                    if telefono:
+                        payload_update["phone"] = telefono
+                    requests.put(
+                        f"https://www.zohoapis.com/inventory/v1/contacts/{customer_id}?organization_id={zoho_org.strip()}",
+                        json=payload_update,
+                        headers=headers,
+                        timeout=15
+                    )
+                except Exception:
+                    pass
+                return customer_id
+
+            # 4. Si no existe, crear contacto
+            payload_new = {
+                "contact_name": nombre_clean,
+                "email": email_clean
+            }
+            if telefono:
+                payload_new["phone"] = telefono
+
+            r_new = requests.post(
+                f"https://www.zohoapis.com/inventory/v1/contacts?organization_id={zoho_org.strip()}",
+                json=payload_new,
+                headers=headers,
+                timeout=15
+            )
+            if r_new.status_code in [200, 201]:
+                return r_new.json().get('contact', {}).get('contact_id')
+            elif r_new.status_code == 400 and r_new.json().get('code') == 3062:
+                # El contacto ya existía con ese nombre: recuperar su ID
+                r_retry = requests.get(
+                    f"https://www.zohoapis.com/inventory/v1/contacts?organization_id={zoho_org.strip()}&search_text={nombre_clean[:30]}",
+                    headers=headers,
+                    timeout=15
+                )
+                if r_retry.status_code == 200 and r_retry.json().get('contacts'):
+                    customer_id = r_retry.json()['contacts'][0]['contact_id']
+                    if email_clean:
+                        requests.put(
+                            f"https://www.zohoapis.com/inventory/v1/contacts/{customer_id}?organization_id={zoho_org.strip()}",
+                            json={"contact_name": nombre_clean, "email": email_clean},
+                            headers=headers,
+                            timeout=15
+                        )
+                    return customer_id
+
+        except Exception as exc:
+            logger.error(f"Error sincronizando contacto en Zoho: {exc}")
+
+        return customer_id
+
     def sincronizar_orden_con_scm(self, orden_envio):
         """
         Envía los datos de una orden confirmada en el Checkout hacia Zoho Inventory u Odoo SCM.
@@ -62,28 +164,16 @@ class SCMIntegrationService:
                 url = f"https://www.zohoapis.com/inventory/v1/salesorders?organization_id={zoho_org.strip()}"
 
                 # 1. Obtener o registrar cliente en Zoho
-                url_contacts = f"https://www.zohoapis.com/inventory/v1/contacts?organization_id={zoho_org.strip()}&email={orden_envio.cliente_email}"
-                resp_c = requests.get(url_contacts, headers=headers, timeout=6)
-                customer_id = None
-                if resp_c.status_code == 200 and resp_c.json().get('contacts'):
-                    customer_id = resp_c.json()['contacts'][0]['contact_id']
-                else:
-                    url_create_c = f"https://www.zohoapis.com/inventory/v1/contacts?organization_id={zoho_org.strip()}"
-                    r_new_c = requests.post(url_create_c, json={
-                        "contact_name": orden_envio.cliente_nombre or "Coleccionista ARTSPACE",
-                        "email": orden_envio.cliente_email
-                    }, headers=headers, timeout=6)
-                    if r_new_c.status_code in [200, 201]:
-                        customer_id = r_new_c.json().get('contact', {}).get('contact_id')
-                    else:
-                        all_c = requests.get(f"https://www.zohoapis.com/inventory/v1/contacts?organization_id={zoho_org.strip()}", headers=headers, timeout=6)
-                        if all_c.status_code == 200 and all_c.json().get('contacts'):
-                            customer_id = all_c.json()['contacts'][0]['contact_id']
+                nombre_cliente_real = orden_envio.cliente_nombre or "Coleccionista ARTSPACE"
+                customer_id = self.sincronizar_contacto_con_zoho(
+                    nombre=nombre_cliente_real,
+                    email=orden_envio.cliente_email
+                )
 
                 # 2. Obtener o registrar items de la orden en Zoho
                 line_items = []
                 for item in orden_envio.items.all():
-                    r_it = requests.get(f"https://www.zohoapis.com/inventory/v1/items?organization_id={zoho_org.strip()}&search_text={item.titulo_obra[:25]}", headers=headers, timeout=6)
+                    r_it = requests.get(f"https://www.zohoapis.com/inventory/v1/items?organization_id={zoho_org.strip()}&search_text={item.titulo_obra[:25]}", headers=headers, timeout=15)
                     item_id = None
                     if r_it.status_code == 200 and r_it.json().get('items'):
                         item_id = r_it.json()['items'][0]['item_id']
@@ -92,7 +182,7 @@ class SCMIntegrationService:
                             "name": item.titulo_obra,
                             "rate": float(item.precio_unitario),
                             "description": f"Obra de Arte única por {item.artista_nombre}"
-                        }, headers=headers, timeout=6)
+                        }, headers=headers, timeout=15)
                         if r_create_it.status_code in [200, 201]:
                             item_id = r_create_it.json().get('item', {}).get('item_id')
                     if item_id:
@@ -104,7 +194,7 @@ class SCMIntegrationService:
 
                 # Si no se resolvieron items específicos, tomar el primer item existente como fallback
                 if not line_items:
-                    r_all_it = requests.get(f"https://www.zohoapis.com/inventory/v1/items?organization_id={zoho_org.strip()}", headers=headers, timeout=6)
+                    r_all_it = requests.get(f"https://www.zohoapis.com/inventory/v1/items?organization_id={zoho_org.strip()}", headers=headers, timeout=15)
                     if r_all_it.status_code == 200 and r_all_it.json().get('items'):
                         fb_item = r_all_it.json()['items'][0]
                         line_items.append({
@@ -122,7 +212,7 @@ class SCMIntegrationService:
                         "line_items": line_items,
                         "notes": f"Guía Courier DHL Express: {orden_envio.numero_guia_awb}"
                     }
-                    resp = requests.post(url, json=zoho_payload, headers=headers, timeout=6)
+                    resp = requests.post(url, json=zoho_payload, headers=headers, timeout=15)
                     if resp.status_code in [200, 201]:
                         data = resp.json()
                         sales_order_num = data.get('salesorder', {}).get('salesorder_number', f"ZOHO-SO-{uuid.uuid4().hex[:8].upper()}")

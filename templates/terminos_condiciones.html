@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+
+{% block title %}Términos y Condiciones de Uso | ARTSPACE{% endblock %}
+
+{% block content %}
+<section style="max-width: 920px; margin: 45px auto 80px; padding: 0 5%;">
+  <div style="background: #151921; border: 1px solid rgba(255,255,255,0.08); border-radius: 20px; padding: 40px; box-shadow: 0 20px 50px rgba(0,0,0,0.45); color: #cbd5e1; line-height: 1.8;">
+    <span style="color: var(--gold-luxury); font-weight: 700; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 2px;">
+      Marco Legal · Comercio Electrónico de Arte
+    </span>
+    <h1 style="font-family: var(--font-heading); font-size: 2.3rem; color: #fff; margin: 10px 0 8px;">
+      Términos y Condiciones de Uso
+    </h1>
+    <p style="font-size: 0.85rem; color: #94a3b8; margin-bottom: 28px;">
+      Vigencia: 2026 · <strong>ARTSPACE Galería Digital</strong> · Instituto Tecnológico de Apizaco (TecNM).
+    </p>
+
+    <h2 style="color: #fff; font-size: 1.2rem; margin-top: 24px;">1. Aceptación de los Términos</h2>
+    <p>
+      Al acceder, registrarse o realizar adquisiciones en la plataforma <strong>ARTSPACE</strong>, el usuario (Coleccionista o Artista) acepta íntegramente los presentes Términos y Condiciones, así como nuestro <a href="{% url 'aviso_privacidad' %}" style="color: var(--accent-cyan);">Aviso de Privacidad Integral</a>.
+    </p>
+
+    <h2 style="color: #fff; font-size: 1.2rem; margin-top: 24px;">2. Singularidad de Obras y Bloqueo Temporal (RN-01)</h2>
+    <p>
+      Las obras catalogadas como <strong>Original Única (1/1)</strong> cuentan con stock unitario irrepetible. Al añadir una pieza al carrito estando autenticado, el sistema asigna un bloqueo de reserva exclusivo (<em>Hold-Cart</em>) por <strong>15 minutos (900 segundos)</strong> para evitar ventas duplicadas. Si la transacción no se concluye en ese lapso, la pieza vuelve a estar disponible.
+    </p>
+
+    <h2 style="color: #fff; font-size: 1.2rem; margin-top: 24px;">3. Pagos, Pasarela Mercado Pago e Impuestos (RN-03)</h2>
+    <ul style="padding-left: 20px;">
+      <li>Los pagos se procesan mediante la pasarela externa <strong>Mercado Pago</strong> (en entorno de pruebas Sandbox para fines de validación académica).</li>
+      <li>Ninguna orden, guía logística ni factura CFDI 4.0 se emitirá mientras el cobro no reciba estatus <code>approved</code> confirmado por la pasarela. En caso de rechazo bancario (fondos insuficientes, tarjeta vencida u otro), el pedido se cancela automáticamente sin cargo.</li>
+      <li>Los impuestos se calculan automáticamente conforme a la Ley del IVA de México: <strong>16% Tasa General</strong>, <strong>8% Región Fronteriza Norte</strong> y <strong>0% Exportación Internacional de Activos Digitales</strong>.</li>
+    </ul>
+
+    <h2 style="color: #fff; font-size: 1.2rem; margin-top: 24px;">4. Envíos Asegurados, Autenticidad y Devoluciones</h2>
+    <ul style="padding-left: 20px;">
+      <li>Todas las obras físicas se envían en embalaje rígido de conservación con <strong>póliza de seguro de arte del 1.5%</strong> y rastreo vía DHL Express.</li>
+      <li>Cada adquisición incluye su <strong>Certificado de Autenticidad (COA)</strong> con folio único verificable.</li>
+      <li>El coleccionista cuenta con <strong>14 días naturales</strong> posteriores a la recepción para solicitar revisión o devolución en caso de daño en tránsito o discrepancia con la ficha técnica.</li>
+    </ul>
+
+    <h2 style="color: #fff; font-size: 1.2rem; margin-top: 24px;">5. Condiciones para Artistas (Split Payment 70/30 — RN-02)</h2>
+    <p>
+      Los creadores que publican obras en el Portal del Artista conservan los derechos morales de autoría y reciben el <strong>70% del valor bruto de la obra</strong> (sujeto a la retención de ISR vigente del 1.25% en régimen RESICO) dispersado vía SPEI, mientras que ARTSPACE retiene el 30% por concepto de curaduría, plataforma tecnológica, marketing y soporte transaccional.
+    </p>
+  </div>
+</section>
+{% endblock %}

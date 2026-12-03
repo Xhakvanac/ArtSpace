@@ -735,41 +735,75 @@
         </table>
       </div>
 
-      <!-- PASARELA DE PAGOS Y MÉTODOS (COMPONENTE C) -->
+      <!-- PASARELA DE PAGOS Y MÉTODOS (MERCADO PAGO SANDBOX - COMPONENTE C) -->
       <div style="margin-top: 20px;">
-        <div style="font-size: 0.9rem; font-weight: 700; color: #fff; margin-bottom: 8px;">
-          💳 Selección de Método de Pago
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <div style="font-size: 0.9rem; font-weight: 700; color: #fff;">
+            💳 Pasarela de Pago: Mercado Pago
+          </div>
+          <span style="background: rgba(0, 158, 227, 0.18); color: #38bdf8; border: 1px solid rgba(0, 158, 227, 0.45); font-size: 0.68rem; font-weight: 700; padding: 2px 8px; border-radius: 12px;">
+            SANDBOX · SSL/TLS
+          </span>
         </div>
 
         <div class="payment-tabs">
-          <button class="payment-tab-btn active" onclick="setPaymentMethod('tarjeta')">💳 Tarjeta</button>
-          <button class="payment-tab-btn" onclick="setPaymentMethod('spei')">🏦 SPEI Banxico</button>
-          <button class="payment-tab-btn" onclick="setPaymentMethod('wallet')">📱 Billetera</button>
+          <button type="button" class="payment-tab-btn active" onclick="setPaymentMethod('mercadopago')">💙 Mercado Pago Pro</button>
+          <button type="button" class="payment-tab-btn" onclick="setPaymentMethod('tarjeta')">💳 Tarjeta Prueba</button>
+          <button type="button" class="payment-tab-btn" onclick="setPaymentMethod('spei')">🏦 SPEI</button>
         </div>
 
-        <!-- PANEL TARJETA -->
-        <div class="payment-panel active" id="panelTarjeta">
+        <!-- PANEL 1: MERCADO PAGO CHECKOUT PRO (SANDBOX EN VIVO) -->
+        <div class="payment-panel active" id="panelMercadoPago">
+          <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+            <span style="background: #009ee3; color: #fff; font-weight: 800; padding: 5px 10px; border-radius: 6px; font-size: 0.78rem;">Mercado Pago</span>
+            <span style="font-size: 0.78rem; color: #86efac; font-weight: 600;">Checkout Pro · Entorno Sandbox</span>
+          </div>
+          <p style="font-size: 0.78rem; color: #cbd5e1; line-height: 1.5; margin: 0 0 10px;">
+            Al confirmar, generaremos una <strong>Preferencia de Pago oficial en Mercado Pago</strong> y te redirigiremos a su pasarela cifrada HTTPS para completar o simular el cobro con tarjetas de prueba.
+          </p>
+          <div style="background: #0d0f12; border: 1px solid rgba(56, 189, 248, 0.25); padding: 10px; border-radius: 8px; font-size: 0.74rem; color: #94a3b8; line-height: 1.6;">
+            <div><strong style="color: #fff;">Titulares oficiales de prueba en Mercado Pago:</strong></div>
+            <div>• <code style="color: #86efac;">APRO</code> → Pago aprobado (acreditación inmediata)</div>
+            <div>• <code style="color: #fca5a5;">FUND</code> → Rechazado por fondos insuficientes</div>
+            <div>• <code style="color: #fca5a5;">OTHE</code> → Rechazado por error general del banco</div>
+            <div>• <code style="color: #fde047;">CONT</code> → Pago pendiente de revisión</div>
+          </div>
+        </div>
+
+        <!-- PANEL 2: TARJETA DIRECTA (MERCADO PAGO SANDBOX) -->
+        <div class="payment-panel" id="panelTarjeta">
+          <div style="display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap;">
+            <button type="button" onclick="cargarTarjetaPruebaMP('APRO')" style="flex: 1; background: rgba(34, 197, 94, 0.16); border: 1px solid #22c55e; color: #86efac; padding: 6px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 700; cursor: pointer;">
+              ✅ Prueba APROBADA (APRO)
+            </button>
+            <button type="button" onclick="cargarTarjetaPruebaMP('FUND')" style="flex: 1; background: rgba(239, 68, 68, 0.16); border: 1px solid #ef4444; color: #fca5a5; padding: 6px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 700; cursor: pointer;">
+              ❌ Prueba RECHAZADA (FUND)
+            </button>
+            <button type="button" onclick="cargarTarjetaPruebaMP('OTHE')" style="flex: 1; background: rgba(249, 115, 22, 0.16); border: 1px solid #f97316; color: #fdba74; padding: 6px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 700; cursor: pointer;">
+              🚫 Error Banco (OTHE)
+            </button>
+          </div>
           <div class="form-group-custom">
-            <label>Número de Tarjeta (Stripe Elements PCI-DSS)</label>
-            <input type="text" id="ccNumber" placeholder="4152 •••• •••• 9821" value="4152 7890 2341 9821">
+            <label>Número de Tarjeta de Prueba (Mercado Pago Sandbox)</label>
+            <input type="text" id="ccNumber" placeholder="5031 7557 3453 0604" value="5031 7557 3453 0604">
           </div>
           <div style="display: flex; gap: 10px;">
             <div class="form-group-custom" style="flex: 2;">
               <label>Expiración</label>
-              <input type="text" id="ccExp" placeholder="MM/AA" value="08/28">
+              <input type="text" id="ccExp" placeholder="MM/AA" value="11/28">
             </div>
             <div class="form-group-custom" style="flex: 1;">
-              <label>CVC / CVV</label>
-              <input type="password" id="ccCvc" placeholder="•••" value="842" maxlength="4">
+              <label>CVV</label>
+              <input type="password" id="ccCvc" placeholder="•••" value="123" maxlength="4">
             </div>
           </div>
           <div class="form-group-custom">
-            <label>Titular de la Tarjeta</label>
-            <input type="text" id="ccName" placeholder="Nombre completo" value="RODRIGO ALMENDRA VALENZUELA">
+            <label>Titular de Prueba (APRO = Éxito | FUND / OTHE = Rechazo)</label>
+            <input type="text" id="ccName" placeholder="APRO" value="APRO">
           </div>
         </div>
 
-        <!-- PANEL SPEI -->
+        <!-- PANEL 3: SPEI -->
         <div class="payment-panel" id="panelSpei">
           <p style="font-size: 0.8rem; color: #94a3b8; margin: 0 0 10px;">
             Transfiere desde cualquier banca móvil vía Sistema de Pagos Electrónicos Interbancarios (Banxico STP):
@@ -778,18 +812,7 @@
             <div><strong>Banco Receptor:</strong> STP / Banxico</div>
             <div><strong>CLABE Interbancaria:</strong> 646180123456789012</div>
             <div><strong>Beneficiario:</strong> ARTSPACE GALERIA DIGITAL S.A.S.</div>
-            <div><strong>Referencia Numérica:</strong> 20261103</div>
-          </div>
-        </div>
-
-        <!-- PANEL WALLET -->
-        <div class="payment-panel" id="panelWallet">
-          <p style="font-size: 0.8rem; color: #94a3b8; margin: 0 0 10px;">
-            Liquida con 1 clic mediante tu billetera digital autorizada:
-          </p>
-          <div style="display: flex; gap: 10px;">
-            <button type="button" style="flex: 1; padding: 10px; background: #003087; color: #fff; border: none; border-radius: 8px; font-weight: 700; cursor: pointer;">PayPal</button>
-            <button type="button" style="flex: 1; padding: 10px; background: #009ee3; color: #fff; border: none; border-radius: 8px; font-weight: 700; cursor: pointer;">Mercado Pago</button>
+            <div><strong>Referencia Numérica:</strong> 20261202</div>
           </div>
         </div>
 
@@ -818,17 +841,25 @@
             </div>
           </div>
         </div>
+
+        <!-- ACEPTACIÓN OBLIGATORIA DE AVISO DE PRIVACIDAD Y TÉRMINOS -->
+        <div style="background: rgba(102, 252, 241, 0.05); border: 1px solid rgba(102, 252, 241, 0.18); border-radius: 10px; padding: 10px 12px; margin-top: 12px; display: flex; align-items: flex-start; gap: 8px; font-size: 0.76rem; color: #cbd5e1;">
+          <input type="checkbox" id="checkAceptaLegal" checked style="accent-color: var(--accent-cyan); margin-top: 3px;">
+          <label for="checkAceptaLegal" style="line-height: 1.5;">
+            He leído y acepto el <a href="{% url 'aviso_privacidad' %}" target="_blank" style="color: var(--accent-cyan); text-decoration: underline;">Aviso de Privacidad</a> y los <a href="{% url 'terminos_condiciones' %}" target="_blank" style="color: var(--accent-cyan); text-decoration: underline;">Términos y Condiciones</a> de ARTSPACE.
+          </label>
+        </div>
       </div>
     </div>
 
     <!-- FOOTER CON BOTÓN DE PAGO -->
     <div class="drawer-footer">
       <button class="btn-checkout-now" id="btnCheckout" onclick="ejecutarCompraFinal()">
-        <span>🔒 Confirmar y Pagar</span>
+        <span>🔒 Pagar con Mercado Pago</span>
         <span id="btnCheckoutAmount">$46,014.30 MXN</span>
       </button>
       <div style="text-align: center; font-size: 0.72rem; color: #94a3b8; margin-top: 8px;">
-        Cifrado SSL 256-bit · Garantía de Autenticidad Notariada · Entrega DHL Asegurada
+        Cifrado HTTPS SSL/TLS · Pasarela Mercado Pago Sandbox · Garantía de Autenticidad COA
       </div>
     </div>
   </div>
@@ -840,17 +871,18 @@
     <div class="modal-receipt-card">
       <div style="text-align: center; margin-bottom: 20px;">
         <div style="font-size: 3rem; margin-bottom: 10px;">🎉</div>
-        <h2 style="font-family: var(--font-heading); font-size: 1.8rem; margin: 0; color: #fff;">¡Adquisición Exitosa!</h2>
-        <p style="color: var(--accent-cyan); font-size: 0.9rem; margin-top: 5px;">Tu obra de arte ha sido reservada y despachada.</p>
+        <h2 style="font-family: var(--font-heading); font-size: 1.8rem; margin: 0; color: #fff;">¡Pago Aprobado y Adquisición Exitosa!</h2>
+        <p style="color: var(--accent-cyan); font-size: 0.9rem; margin-top: 5px;">Cobro validado por Mercado Pago Sandbox · Obra reservada y despachada.</p>
       </div>
 
       <div style="background: #0d0f12; border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 20px; font-size: 0.85rem; line-height: 1.8;">
-        <div><strong>Folio de Pedido:</strong> <span style="color: var(--accent-cyan); font-family: monospace;" id="resPedido">ART-202611-3F4C4F</span></div>
+        <div><strong>Folio de Pedido:</strong> <span style="color: var(--accent-cyan); font-family: monospace;" id="resPedido">ART-202612-OK</span></div>
+        <div><strong>ID Pago Mercado Pago:</strong> <span style="color: #38bdf8; font-family: monospace;" id="resMpPaymentId">MP-SBX-OK</span></div>
         <div><strong>Obra Adquirida:</strong> <span id="resObra">Ecos del Vacío (Lienzo 120x90cm)</span></div>
         <div><strong>Guía Courier DHL AWB:</strong> <span style="color: #fde047; font-family: monospace;" id="resAwb">DHL-AWB-D10D7F36E6</span></div>
         <div><strong>Factura CFDI 4.0 UUID:</strong> <span style="font-size: 0.75rem; color: #94a3b8;" id="resUuid">224e4ef0-d81b-4ad1-9a6a-a9507474b5cf</span></div>
-        <div><strong>Liquidación Split Creador (70%):</strong> <span style="color: #86efac;">$31,807.38 MXN (SPEI Dispersado)</span></div>
-        <div><strong>Puntos Art Club Acreditados:</strong> <span style="color: var(--gold-luxury); font-weight: 700;">+4,601 Pts (Nivel VIP Patron)</span></div>
+        <div><strong>Liquidación Split Creador (70%):</strong> <span style="color: #86efac;" id="resSplit">SPEI Dispersado</span></div>
+        <div><strong>Puntos Art Club Acreditados:</strong> <span style="color: var(--gold-luxury); font-weight: 700;" id="resPuntos">+4,601 Pts</span></div>
         <div><strong>Monto Total Liquidado:</strong> <strong style="color: #fff;" id="resTotal">$46,014.30 MXN</strong></div>
       </div>
 
@@ -860,6 +892,32 @@
         </a>
         <button onclick="cerrarModalExito()" style="flex: 1; background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); padding: 12px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.9rem;">
           Seguir Explorando
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- ❌ MODAL DE PAGO RECHAZADO POR LA PASARELA (MERCADO PAGO SANDBOX) -->
+  <!-- ========================================================================= -->
+  <div class="modal-backdrop-custom" id="modalOrderRejected">
+    <div class="modal-receipt-card" style="border-color: rgba(239, 68, 68, 0.55); max-width: 500px;">
+      <div style="text-align: center; margin-bottom: 18px;">
+        <div style="font-size: 2.8rem; margin-bottom: 8px;">❌</div>
+        <h2 style="font-family: var(--font-heading); font-size: 1.6rem; margin: 0; color: #f87171;">Pago Rechazado por Mercado Pago</h2>
+        <p style="color: #fca5a5; font-size: 0.88rem; margin-top: 6px;" id="rejMensaje">La tarjeta fue declinada por el emisor bancario.</p>
+      </div>
+      <div style="background: #0d0f12; border: 1px solid rgba(239, 68, 68, 0.25); border-radius: 12px; padding: 16px; font-size: 0.82rem; line-height: 1.8; color: #cbd5e1;">
+        <div><strong>Folio de Intento:</strong> <span style="font-family: monospace;" id="rejFolio">—</span></div>
+        <div><strong>ID Transacción MP:</strong> <span style="font-family: monospace; color: #38bdf8;" id="rejMpId">—</span></div>
+        <div><strong>Código (`status_detail`):</strong> <code style="color: #fca5a5;" id="rejCode">cc_rejected_other_reason</code></div>
+        <div style="margin-top: 8px; color: #94a3b8; font-size: 0.76rem;">
+          🛡️ No se realizó ningún cargo, no se emitió factura ni se descontó stock. Tu obra permanece en el carrito para reintentar con otra tarjeta.
+        </div>
+      </div>
+      <div style="margin-top: 20px; display: flex; gap: 10px;">
+        <button onclick="cerrarModalRechazo()" style="flex: 1; background: #009ee3; color: #fff; border: none; padding: 12px; border-radius: 8px; font-weight: 800; cursor: pointer; font-size: 0.9rem;">
+          🔄 Reintentar con Otra Tarjeta
         </button>
       </div>
     </div>
@@ -1004,14 +1062,21 @@
         <div>✓ Envíos Asegurados DHL Express</div>
       </div>
       <div>
-        <div style="font-weight: 700; color: #fff; margin-bottom: 10px;">Seguridad & Ciberseguridad</div>
-        <div>✓ PBKDF2-SHA256 (1.5M Iteraciones)</div>
-        <div>✓ Sesiones HttpOnly & SameSite=Lax</div>
-        <div>✓ Tokenización Bancaria PCI-DSS</div>
+        <div style="font-weight: 700; color: #fff; margin-bottom: 10px;">Seguridad & Marco Legal</div>
+        <div>✓ Conexión Cifrada HTTPS (SSL/TLS)</div>
+        <div>✓ Pasarela Mercado Pago (Sandbox)</div>
+        <div>✓ PBKDF2-SHA256 · Cookies HttpOnly</div>
+        <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 6px;">
+          <a href="{% url 'aviso_privacidad' %}" style="color: var(--accent-cyan); text-decoration: none; font-weight: 600;">📄 Aviso de Privacidad Integral</a>
+          <a href="{% url 'terminos_condiciones' %}" style="color: var(--accent-cyan); text-decoration: none; font-weight: 600;">⚖️ Términos y Condiciones</a>
+          <a href="{% url 'contacto' %}" style="color: #cbd5e1; text-decoration: none;">📩 Soporte, Quejas y Sugerencias</a>
+        </div>
       </div>
     </div>
     <div style="text-align: center; margin-top: 30px; font-size: 0.75rem; color: #64748b; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 20px;">
-      © 2026 ARTSPACE · Instituto Tecnológico de Apizaco (TecNM) · Negocios Electrónicos II · Equipo 3
+      © 2026 ARTSPACE · Instituto Tecnológico de Apizaco (TecNM) · Negocios Electrónicos II ·
+      <a href="{% url 'aviso_privacidad' %}" style="color: #94a3b8; text-decoration: underline;">Aviso de Privacidad</a> ·
+      <a href="{% url 'terminos_condiciones' %}" style="color: #94a3b8; text-decoration: underline;">Términos y Condiciones</a>
     </div>
   </footer>
 
@@ -1231,24 +1296,56 @@
       window.currentCalculatedTotal = totalFinal;
     }
 
-    // Selector de métodos de pago
+    // Selector de métodos de pago (Mercado Pago Checkout Pro / Tarjeta Prueba / SPEI)
+    let selectedPaymentMethod = 'mercadopago';
+
     function setPaymentMethod(method) {
+      selectedPaymentMethod = method;
       document.querySelectorAll('.payment-tab-btn').forEach(btn => btn.classList.remove('active'));
       document.querySelectorAll('.payment-panel').forEach(p => p.classList.remove('active'));
 
-      if (method === 'tarjeta') {
+      const btnEl = document.getElementById('btnCheckout');
+      const amtText = document.getElementById('btnCheckoutAmount') ? document.getElementById('btnCheckoutAmount').textContent : '$0.00 MXN';
+
+      if (method === 'mercadopago') {
         document.querySelectorAll('.payment-tab-btn')[0].classList.add('active');
-        document.getElementById('panelTarjeta').classList.add('active');
-      } else if (method === 'spei') {
+        document.getElementById('panelMercadoPago').classList.add('active');
+        btnEl.innerHTML = `<span>🔒 Pagar con Mercado Pago</span> <span id="btnCheckoutAmount">${amtText}</span>`;
+      } else if (method === 'tarjeta') {
         document.querySelectorAll('.payment-tab-btn')[1].classList.add('active');
-        document.getElementById('panelSpei').classList.add('active');
-      } else if (method === 'wallet') {
+        document.getElementById('panelTarjeta').classList.add('active');
+        btnEl.innerHTML = `<span>💳 Procesar Tarjeta Sandbox</span> <span id="btnCheckoutAmount">${amtText}</span>`;
+      } else if (method === 'spei') {
         document.querySelectorAll('.payment-tab-btn')[2].classList.add('active');
-        document.getElementById('panelWallet').classList.add('active');
+        document.getElementById('panelSpei').classList.add('active');
+        btnEl.innerHTML = `<span>🏦 Confirmar Pago SPEI</span> <span id="btnCheckoutAmount">${amtText}</span>`;
       }
     }
 
-    // Ejecutar Transacción Final conectada al Orquestador Backend (CRM, SCM Zoho, ERP Odoo)
+    function cargarTarjetaPruebaMP(tipo) {
+      const num = document.getElementById('ccNumber');
+      const exp = document.getElementById('ccExp');
+      const cvc = document.getElementById('ccCvc');
+      const name = document.getElementById('ccName');
+      if (tipo === 'APRO') {
+        num.value = '5031 7557 3453 0604';
+        exp.value = '11/28';
+        cvc.value = '123';
+        name.value = 'APRO';
+      } else if (tipo === 'FUND') {
+        num.value = '5031 7557 3453 0002';
+        exp.value = '11/28';
+        cvc.value = '123';
+        name.value = 'FUND';
+      } else if (tipo === 'OTHE') {
+        num.value = '5031 7557 3453 0004';
+        exp.value = '11/28';
+        cvc.value = '123';
+        name.value = 'OTHE';
+      }
+    }
+
+    // Ejecutar Transacción Final conectada a Mercado Pago Sandbox + Orquestador CRM/SCM/ERP
     function ejecutarCompraFinal() {
       if (!IS_USER_AUTHENTICATED) {
         mostrarModalAuth("Debes iniciar sesión con tu cuenta de Coleccionista para procesar una compra.");
@@ -1259,42 +1356,114 @@
         return;
       }
 
+      const aceptaLegal = document.getElementById('checkAceptaLegal') ? document.getElementById('checkAceptaLegal').checked : true;
+      if (!aceptaLegal) {
+        alert("Debes aceptar el Aviso de Privacidad y los Términos y Condiciones antes de realizar el pago.");
+        return;
+      }
+
       const btn = document.getElementById('btnCheckout');
-      btn.innerHTML = `<span>⏳ Sincronizando Pago, Zoho SCM y Odoo ERP...</span>`;
+      const item = currentCart[0];
+      const rfcInput = (document.getElementById('fiscalRfc').value || 'XAXX010101000').trim().toUpperCase();
+      const razonInput = (document.getElementById('fiscalRazonSocial').value || CURRENT_USERNAME || 'COLECCIONISTA ARTSPACE').trim();
+      const cpInput = (document.getElementById('inputCodigoPostal').value || '90000').trim();
+      const totalAmount = window.currentCalculatedTotal || item.precio;
+
+      const basePayload = {
+        cliente_nombre: razonInput,
+        cliente_email: CURRENT_USER_EMAIL || 'cliente@artspace.mx',
+        direccion: `C.P. ${cpInput} - Envío DHL Express Asegurado`,
+        total_pago: totalAmount.toFixed(2),
+        obra_titulo: item.titulo,
+        obra_tipo: item.es_original_unica ? 'ORIGINAL_UNICA' : 'EDICION_LIMITADA',
+        rfc: rfcInput,
+        razon_social: razonInput,
+        codigo_postal_fiscal: cpInput,
+        acepta_terminos: aceptaLegal
+      };
+
+      // FLUJO 1: MERCADO PAGO CHECKOUT PRO (Redirección real a sandbox_init_point)
+      if (selectedPaymentMethod === 'mercadopago') {
+        btn.innerHTML = `<span>⏳ Conectando con Mercado Pago Sandbox...</span>`;
+        btn.disabled = true;
+
+        fetch('/api/v1/payments/mp/create-preference/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(basePayload)
+        })
+        .then(async r => ({ status: r.status, data: await r.json() }))
+        .then(({ status, data }) => {
+          if (status >= 200 && status < 300 && data.checkout_url) {
+            window.location.href = data.checkout_url;
+          } else {
+            btn.disabled = false;
+            setPaymentMethod('mercadopago');
+            alert("No se pudo iniciar Mercado Pago: " + (data.error || 'Error de validación'));
+          }
+        })
+        .catch(err => {
+          btn.disabled = false;
+          setPaymentMethod('mercadopago');
+          alert("Error de conexión con Mercado Pago: " + err);
+        });
+        return;
+      }
+
+      // FLUJO 2: TARJETA PRUEBA SANDBOX O SPEI (Evaluación inmediata de Aprobación / Rechazo)
+      btn.innerHTML = `<span>⏳ Validando Pago en Mercado Pago y Sincronizando ERP/SCM...</span>`;
       btn.disabled = true;
 
-      const item = currentCart[0];
-      const rfcInput = document.getElementById('fiscalRfc').value || 'XAXX010101000';
-      const razonInput = document.getElementById('fiscalRazonSocial').value || CURRENT_USERNAME || 'COLECCIONISTA ARTSPACE';
-      const cpInput = document.getElementById('inputCodigoPostal').value || '90000';
-      const totalAmount = window.currentCalculatedTotal || item.precio;
+      if (selectedPaymentMethod === 'tarjeta') {
+        basePayload.metodo_pago = 'tarjeta_mp_sandbox';
+        basePayload.card_number = document.getElementById('ccNumber').value;
+        basePayload.card_exp = document.getElementById('ccExp').value;
+        basePayload.card_cvv = document.getElementById('ccCvc').value;
+        basePayload.cardholder_name = document.getElementById('ccName').value;
+      } else {
+        basePayload.metodo_pago = 'spei_banxico';
+      }
 
       fetch('/api/v1/checkout/process/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          cliente_nombre: razonInput,
-          cliente_email: CURRENT_USER_EMAIL || 'cliente@artspace.mx',
-          direccion: `C.P. ${cpInput} - Envío DHL Express Asegurado`,
-          total_pago: totalAmount.toFixed(2),
-          obra_titulo: item.titulo,
-          obra_tipo: item.es_original_unica ? 'ORIGINAL_UNICA' : 'EDICION_LIMITADA',
-          rfc: rfcInput,
-          razon_social: razonInput,
-          codigo_postal_fiscal: cpInput
-        })
+        body: JSON.stringify(basePayload)
       })
-      .then(r => r.json())
-      .then(data => {
-        btn.innerHTML = `<span>🔒 Confirmar y Pagar</span> <span id="btnCheckoutAmount">$0.00 MXN</span>`;
+      .then(async r => ({ status: r.status, data: await r.json() }))
+      .then(({ status, data }) => {
         btn.disabled = false;
+        setPaymentMethod(selectedPaymentMethod);
 
+        // Manejo explícito de PAGO RECHAZADO (HTTP 402)
+        if (status === 402 || data.status === 'PAYMENT_REJECTED') {
+          document.getElementById('rejMensaje').textContent = data.error || 'Pago declinado por la pasarela Mercado Pago.';
+          document.getElementById('rejFolio').textContent = data.codigo_pedido || 'N/A';
+          document.getElementById('rejMpId').textContent = data.payment_id || 'N/A';
+          document.getElementById('rejCode').textContent = data.status_detail || 'cc_rejected_other_reason';
+          document.getElementById('modalOrderRejected').classList.add('active');
+          return;
+        }
+
+        // Manejo de error de validación (HTTP 400)
+        if (status >= 400) {
+          alert("Validación de datos: " + (data.error || 'Verifica los campos ingresados (RFC, CP, monto).'));
+          return;
+        }
+
+        // Pago APROBADO (HTTP 201)
         toggleCartDrawer();
 
-        document.getElementById('resPedido').textContent = data.codigo_pedido || 'ART-202611-OK';
+        document.getElementById('resPedido').textContent = data.codigo_pedido || 'ART-202612-OK';
+        document.getElementById('resMpPaymentId').textContent = data.payment_id || 'MP-SBX-OK';
         document.getElementById('resAwb').textContent = data.guia_awb || 'DHL-AWB-OK';
         document.getElementById('resUuid').textContent = (data.factura_fiscal && data.factura_fiscal.uuid_sat) ? data.factura_fiscal.uuid_sat : 'TIMBRADO-SAT-OK';
         document.getElementById('resObra').textContent = item.titulo;
+        if (data.split_pago_artista && document.getElementById('resSplit')) {
+          document.getElementById('resSplit').textContent = `$${Number(data.split_pago_artista.neto_artista_spei).toLocaleString('es-MX', {minimumFractionDigits: 2})} MXN (SPEI Dispersado)`;
+        }
+        if (data.fidelizacion_art_club && document.getElementById('resPuntos')) {
+          document.getElementById('resPuntos').textContent = `+${data.fidelizacion_art_club.puntos_acreditados} Pts (${data.fidelizacion_art_club.tier_nivel})`;
+        }
         document.getElementById('resTotal').textContent = `$${totalAmount.toLocaleString('es-MX', {minimumFractionDigits: 2})} MXN`;
 
         currentCart = [];
@@ -1304,10 +1473,14 @@
         document.getElementById('modalOrderSuccess').classList.add('active');
       })
       .catch(err => {
-        btn.innerHTML = `<span>🔒 Confirmar y Pagar</span>`;
         btn.disabled = false;
+        setPaymentMethod(selectedPaymentMethod);
         alert("Ocurrió un error al procesar la orden: " + err);
       });
+    }
+
+    function cerrarModalRechazo() {
+      document.getElementById('modalOrderRejected').classList.remove('active');
     }
 
     function cerrarModalExito() {

@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+
+{% block title %}Mercado Pago Checkout Pro (Entorno Sandbox) | ARTSPACE{% endblock %}
+
+{% block content %}
+<section style="max-width: 680px; margin: 45px auto 80px; padding: 0 5%;">
+  <div style="background: #11141a; border: 1px solid rgba(0, 158, 227, 0.5); border-radius: 20px; overflow: hidden; box-shadow: 0 25px 60px rgba(0,0,0,0.65);">
+    <div style="background: linear-gradient(135deg, #009ee3 0%, #0077b6 100%); padding: 24px 30px; display: flex; justify-content: space-between; align-items: center;">
+      <div>
+        <div style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1.5px; color: #e0f2fe; font-weight: 700;">Pasarela Segura · Modo Pruebas</div>
+        <h1 style="margin: 4px 0 0; font-size: 1.5rem; color: #fff; font-weight: 800;">Mercado Pago Checkout Pro (Sandbox)</h1>
+      </div>
+      <span style="background: rgba(0,0,0,0.25); color: #fff; padding: 6px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 700;">TLS 1.3 · SANDBOX</span>
+    </div>
+
+    <div style="padding: 28px 30px;">
+      <div style="background: rgba(250, 204, 21, 0.1); border: 1px solid rgba(250, 204, 21, 0.35); color: #fde047; padding: 12px 14px; border-radius: 10px; font-size: 0.8rem; margin-bottom: 20px;">
+        ℹ️ <strong>Entorno Sandbox Local Activo:</strong> Configura tu variable <code>MP_ACCESS_TOKEN</code> (credencial <code>TEST-...</code> de Mercado Pago Developers) en <code>.env</code> o Render para redirigir al <code>sandbox_init_point</code> oficial en vivo. Mientras tanto, puedes probar aquí los 4 escenarios oficiales de respuesta:
+      </div>
+
+      <div style="background: #0b0d12; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 18px; margin-bottom: 24px; font-size: 0.88rem; line-height: 1.8; color: #cbd5e1;">
+        <div><strong>Comercio:</strong> ARTSPACE Galería Digital</div>
+        <div><strong>Referencia Externa:</strong> <code style="color: var(--accent-cyan);">{{ transaccion.folio_referencia }}</code></div>
+        <div><strong>Preferencia ID:</strong> <code style="color: #94a3b8;">{{ transaccion.preference_id }}</code></div>
+        <div><strong>Artículo:</strong> {{ datos.obra_titulo }}</div>
+        <div><strong>Comprador:</strong> {{ datos.cliente_nombre }} ({{ datos.email }})</div>
+        <div style="font-size: 1.15rem; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(255,255,255,0.12); color: #fff;">
+          <strong>Total a Pagar: ${{ transaccion.monto|floatformat:2 }} MXN</strong>
+        </div>
+      </div>
+
+      <div style="font-size: 0.85rem; color: #94a3b8; margin-bottom: 12px; font-weight: 700; text-transform: uppercase;">
+        Selecciona el escenario de prueba de Mercado Pago Sandbox:
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr; gap: 12px;">
+        <a href="{% url 'mp_retorno_pago' %}?external_reference={{ transaccion.folio_referencia }}&status=approved&status_detail=accredited&payment_id=1324567890"
+           style="display: block; text-align: center; background: #22c55e; color: #052e16; padding: 14px; border-radius: 10px; font-weight: 800; text-decoration: none;">
+          ✅ Simular Pago APROBADO (Titular: APRO · accredited)
+        </a>
+
+        <a href="{% url 'mp_retorno_pago' %}?external_reference={{ transaccion.folio_referencia }}&status=rejected&status_detail=cc_rejected_insufficient_amount&payment_id=1324567891"
+           style="display: block; text-align: center; background: rgba(239, 68, 68, 0.18); border: 1px solid #ef4444; color: #fca5a5; padding: 13px; border-radius: 10px; font-weight: 700; text-decoration: none;">
+          ❌ Simular Pago RECHAZADO — Fondos Insuficientes (Titular: FUND)
+        </a>
+
+        <a href="{% url 'mp_retorno_pago' %}?external_reference={{ transaccion.folio_referencia }}&status=rejected&status_detail=cc_rejected_other_reason&payment_id=1324567892"
+           style="display: block; text-align: center; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; padding: 13px; border-radius: 10px; font-weight: 700; text-decoration: none;">
+          🚫 Simular Pago RECHAZADO — Error General del Banco (Titular: OTHE)
+        </a>
+
+        <a href="{% url 'mp_retorno_pago' %}?external_reference={{ transaccion.folio_referencia }}&status=in_process&status_detail=pending_contingency&payment_id=1324567893"
+           style="display: block; text-align: center; background: rgba(250, 204, 21, 0.12); border: 1px solid rgba(250, 204, 21, 0.45); color: #fde047; padding: 12px; border-radius: 10px; font-weight: 700; text-decoration: none;">
+          ⏳ Simular Pago PENDIENTE de Revisión (Titular: CONT)
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

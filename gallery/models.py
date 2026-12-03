@@ -498,3 +498,47 @@ class ObraArte(models.Model):
     def __str__(self):
         return f"{self.titulo} - {self.artista} (${self.precio_mxn:,.2f} MXN)"
 
+
+# ==============================================================================
+# 💳 5. MODELO DE PASARELA DE PAGOS (MERCADO PAGO SANDBOX / AUDITORÍA)
+# ==============================================================================
+
+class TransaccionPago(models.Model):
+    ESTADO_PAGO_CHOICES = [
+        ('PENDING', 'Pendiente de Pago'),
+        ('IN_PROCESS', 'En Proceso de Revisión'),
+        ('APPROVED', 'Aprobado'),
+        ('REJECTED', 'Rechazado'),
+        ('CANCELLED', 'Cancelado'),
+    ]
+    ENTORNO_CHOICES = [
+        ('SANDBOX_LIVE', 'Mercado Pago Sandbox (API Real)'),
+        ('SANDBOX_SIMULADO', 'Mercado Pago Sandbox (Modo Local de Prueba)'),
+        ('PRODUCCION', 'Mercado Pago Producción'),
+    ]
+    folio_referencia = models.CharField(max_length=40, unique=True, verbose_name="Folio de Referencia Externa")
+    usuario = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='transacciones_pago', verbose_name="Usuario Comprador")
+    orden = models.OneToOneField(OrdenEnvioSCM, on_delete=models.SET_NULL, null=True, blank=True, related_name='transaccion_pago', verbose_name="Orden SCM Vinculada")
+    pasarela = models.CharField(max_length=40, default='MERCADO_PAGO', verbose_name="Pasarela de Pago")
+    entorno = models.CharField(max_length=25, choices=ENTORNO_CHOICES, default='SANDBOX_LIVE', verbose_name="Entorno")
+    metodo_pago = models.CharField(max_length=50, default='checkout_pro', verbose_name="Método de Pago")
+    preference_id = models.CharField(max_length=120, blank=True, null=True, verbose_name="ID de Preferencia (Mercado Pago)")
+    payment_id_externo = models.CharField(max_length=120, blank=True, null=True, verbose_name="ID de Pago Externo (Mercado Pago)")
+    estado = models.CharField(max_length=20, choices=ESTADO_PAGO_CHOICES, default='PENDING', verbose_name="Estado del Pago")
+    detalle_estado = models.CharField(max_length=120, blank=True, default='pending_waiting_payment', verbose_name="Código de Detalle (status_detail)")
+    mensaje_usuario = models.CharField(max_length=255, blank=True, verbose_name="Mensaje Descriptivo")
+    monto = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Monto Total (MXN)")
+    moneda = models.CharField(max_length=5, default='MXN', verbose_name="Moneda")
+    datos_checkout_json = models.JSONField(default=dict, blank=True, verbose_name="Metadatos del Checkout")
+    fecha_creacion = models.DateTimeField(auto_now_add=True, verbose_name="Fecha de Creación")
+    fecha_actualizacion = models.DateTimeField(auto_now=True, verbose_name="Última Actualización")
+
+    class Meta:
+        verbose_name = "Transacción de Pasarela de Pago"
+        verbose_name_plural = "Pasarela de Pagos: Transacciones Mercado Pago"
+        ordering = ['-fecha_creacion']
+
+    def __str__(self):
+        return f"{self.folio_referencia} | {self.get_estado_display()} (${self.monto:,.2f} {self.moneda})"
+
+
